@@ -1,0 +1,1106 @@
+/* ==========================================================================
+   dsh-sf-theme — 铁血工造 / SANGVIS FERRI
+   --------------------------------------------------------------------------
+   Near-black canvas + a single Sangvis crimson accent, cold-white type and a
+   trace of cyan. HUD hairlines, negative space and weight carry the structure;
+   crimson is reserved for STATE and the few points that are meant to glow.
+
+   L1: the host's --dsw-* alias set is remapped (dark is the designed mode).
+   L2: two fixed decoration layers are painted — the flowing wallpaper below
+       the app and a scanline texture above it. Neither enters the React tree.
+   L3: --g (glow) and --f (fill) are the two user sliders. Every accent effect
+       is expressed as calc(x * var(--g)) or calc(x * var(--f)) so one variable
+       drives it coherently — the exact model from the settings lab prototype.
+
+   Nothing here inserts nodes into the host layout. Brand art, when enabled,
+   is a mask painted onto the existing brand slot via a data attribute.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'GFTech';
+  src: url(assets/fonts/gf-tech.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'GFSans';
+  src: url(assets/fonts/gf-sans-sc.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* --- S.F palette --- */
+  --sf-red: #ff2b3a;
+  --sf-red-hi: #ff5b6e;
+  --sf-red-lo: #a31220;
+  --sf-red-20: rgba(229, 32, 58, 0.2);
+  --sf-ink-1000: #040405;
+  --sf-ink-900: #08080a;
+  --sf-ink-800: #0d0d10;
+  --sf-ink-700: #141418;
+  --sf-ink-600: #1c1c22;
+  --sf-ink-500: #26262e;
+  --sf-white: #eef2f4;
+  --sf-white-dim: #c7cbd1;
+  --sf-mono: 'GFTech', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --sf-sans: 'GFSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* --- user sliders --- */
+  --g: 0.60;   /* glow */
+  --f: 0.00;   /* fill / colour-block */
+  --r: 6px;    /* corner radius: 0px = square, 16px = round */
+  --sf-scan: 0.5;
+  --sf-bgvis: 0.55;  /* wallpaper legibility: 0 = dark/veiled, 1 = near raw video */
+  --sf-line: 1.5px;  /* signature crimson hairline width (trial: 1 -> 1.5) */
+}
+
+/* ==========================================================================
+   Decoration layers
+   ========================================================================== */
+
+/* Background: the flowing wallpaper sits BELOW the app (z-index -1). The host
+   surfaces are made transparent below so this becomes the ground. */
+#sf-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--sf-ink-1000);
+}
+#sf-backdrop video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* legibility slider lifts the video toward the raw source (0.9 -> 1) */
+  opacity: calc(0.9 + 0.1 * var(--sf-bgvis));
+}
+#sf-backdrop {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+/* Wallpaper sources are the video or a user-imported image (theme.js sets the
+   inline background for the latter). *//* Left-side darkening so conversation text stays legible over the character.
+   --sf-bgvis scales it down: at 1 the veil nearly vanishes (raw video),
+   at 0 it is the full original mask. The reading column keeps a floor so text
+   never becomes unreadable even at full visibility. */
+#sf-backdrop .sf-veil {
+  position: absolute;
+  inset: 0;
+  opacity: calc(1 - 0.85 * var(--sf-bgvis));
+  background: linear-gradient(90deg, rgba(4,4,5,.96) 0%, rgba(4,4,5,.88) 24%, rgba(4,4,5,.42) 62%, rgba(4,4,5,.6) 100%),
+              linear-gradient(0deg, rgba(4,4,5,.72), transparent 42%);
+}
+/* Ambient crimson haze — driven by the glow slider. */
+#sf-backdrop .sf-ambient {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(58% 52% at 72% 46%, rgba(229, 32, 58,calc(.09 * var(--g))), transparent 72%);
+}
+html[data-sf-bg='off'] #sf-backdrop { display: none; }
+
+/* Scanline texture: the one layer painted ABOVE the app. Static (no animation),
+   pointer-events none — load-bearing, it covers the whole viewport. */
+#sf-crt {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(180deg, rgba(0,0,0,calc(0.16 * var(--sf-scan))) 0 1px, rgba(0,0,0,0) 1px 3px);
+}
+html[data-sf-scan='off'] #sf-crt { display: none; }
+html[data-sf-splash='on'] #sf-crt { display: none; }
+
+/* ==========================================================================
+   Host surface transparency — let the backdrop be the ground
+   ========================================================================== */
+html, body { background-color: transparent !important; }
+[data-slot='root'] > div,
+[class*='centerCol'],
+[data-phase],
+[data-slot='main'],
+[data-slot='main.conversation'] { background-color: transparent !important; }
+
+/* Colour-block slider: as --f rises, a dark panel fades in over the wallpaper.
+   Anchors confirmed from the LIVE DOM slot dump: conversation.chat.flow and
+   conversation.view are real. (The report's 0s were a boot-time timing artifact
+   — those nodes mount only after a session is rendered.) */
+[data-slot='conversation.chat.flow'],
+[data-slot='conversation.view'] {
+  background-color: rgba(6,6,10,calc(0.55 * var(--f))) !important;
+  border-radius: calc(2px + var(--r)) !important;
+}
+
+/* Fonts: give the whole client the S.F gothic; HUD/mono readouts opt in via --sf-mono. */
+body[data-ds-dark-theme] { font-family: var(--sf-sans) !important; }
+
+/* ==========================================================================
+   1. Dark theme — the designed mode. Full --dsw-* remap to S.F palette.
+   ========================================================================== */
+body[data-ds-dark-theme] {
+  color: var(--sf-white);
+
+  --dsw-alias-bg-base: transparent !important;
+  --dsw-alias-bg-document-preview: #0a0a0d !important;
+  --dsw-alias-bg-layer-1: rgba(10,10,13,calc(0.82 - 0.1 * var(--f))) !important;
+  --dsw-alias-bg-layer-2: rgba(16,16,21,calc(0.9 - 0.08 * var(--f))) !important;
+  --dsw-alias-bg-layer-3: rgba(24,24,30,calc(0.95 - 0.05 * var(--f))) !important;
+  --dsw-alias-bg-mask-1: rgba(4,4,5,0.58) !important;
+  --dsw-alias-bg-mask-2: rgba(4,4,5,0.32) !important;
+  --dsw-alias-bg-mask-3: rgba(4,4,5,0.7) !important;
+  --dsw-alias-bg-mask-drop: rgba(8,8,11,0.74) !important;
+  --dsw-alias-bg-mask-photo: rgba(4,4,5,0.9) !important;
+  --dsw-alias-bg-module-platform: rgba(18,18,24,0.9) !important;
+  --dsw-alias-bg-multi-select: rgba(18,18,24,0.9) !important;
+  --dsw-alias-bg-overlay: rgba(6,6,8,0.96) !important;
+  --dsw-alias-bg-skeleton: rgba(238,242,244,0.04) !important;
+
+  --dsw-alias-border-inverted: rgba(238,242,244,0.07) !important;
+  --dsw-alias-border-inverted2: rgba(238,242,244,0.11) !important;
+  --dsw-alias-border-l1: rgba(238,242,244,0.1) !important;
+  --dsw-alias-border-l2: rgba(238,242,244,0.16) !important;
+  --dsw-alias-border-l2-darkmode-thin: rgba(238,242,244,0.12) !important;
+  --dsw-alias-border-l3: rgba(238,242,244,0.16) !important;
+  --dsw-alias-border-l4: rgba(238,242,244,0.24) !important;
+
+  --dsw-alias-brand-primary: var(--sf-red) !important;
+  --dsw-alias-brand-primary-invert: var(--sf-white) !important;
+  --dsw-alias-brand-text: #0a0001 !important;
+  --dsw-alias-button-primary-fill: var(--sf-red) !important;
+  --dsw-alias-button-primary-hover: var(--sf-red-hi) !important;
+  --dsw-alias-button-primary-dimmed: rgba(229, 32, 58,0.34) !important;
+  --dsw-alias-button-contrast-fill: var(--sf-white) !important;
+  --dsw-alias-button-elevated-fill: rgba(24,24,30,0.92) !important;
+  --dsw-alias-button-floating-fill: rgba(16,16,21,0.94) !important;
+  --dsw-alias-button-floating-hover: rgba(32,32,40,0.96) !important;
+  --dsw-alias-button-info-fill: var(--sf-red) !important;
+  --dsw-alias-button-info-hover: var(--sf-red-hi) !important;
+  --dsw-alias-button-ghost-active-fill: rgba(238,242,244,calc(0.06 + 0.03 * var(--g))) !important;
+  --dsw-alias-button-ghost-active-hover: rgba(238,242,244,calc(0.1 + 0.04 * var(--g))) !important;
+  --dsw-alias-button-ghost-active-border: rgba(238,242,244,0.22) !important;
+
+  --dsw-alias-interactive-bg-hover: rgba(238,242,244,0.05) !important;
+  --dsw-alias-interactive-bg-hover-accent: rgba(238,242,244,calc(0.07 + 0.03 * var(--g))) !important;
+  --dsw-alias-interactive-bg-hover-danger: rgba(238,242,244,0.08) !important;
+  --dsw-alias-interactive-bg-hover-solid: rgba(32,32,40,0.95) !important;
+  --dsw-alias-interactive-bg-active: rgba(238,242,244,0.09) !important;
+
+  --dsw-alias-label-primary: var(--sf-white) !important;
+  --dsw-alias-label-primary-bluish: #f4f7f9 !important;
+  --dsw-alias-label-primary-dimmed: #d3d8dd !important;
+  --dsw-alias-label-primary-foreground: #0a0001 !important;
+  --dsw-alias-label-primary-inverted: #101014 !important;
+  --dsw-alias-label-secondary: #a6adb5 !important;
+  --dsw-alias-label-tertiary: #7b838c !important;
+  --dsw-alias-label-caption: #5f666e !important;
+  --dsw-alias-label-dimmed: #3e444b !important;
+  --dsw-alias-label-deep-diving: #ff7a88 !important;
+  --dsw-alias-label-deep-diving-shimmer: #a3202e !important;
+  --dsw-alias-label-shimmer: rgba(238,242,244,0.18) !important;
+  --dsw-alias-label-document-preview: #c9d0d6 !important;
+  --dsw-alias-link: var(--sf-red-hi) !important;
+  --dsw-alias-menu-icon: #c9d0d6 !important;
+
+  --dsw-alias-markdown-citation: rgba(20,20,26,0.9) !important;
+  --dsw-alias-markdown-code-block: rgba(4,4,6,0.74) !important;
+  --dsw-alias-markdown-code-block-banner: rgba(20,20,26,0.9) !important;
+  --dsw-alias-markdown-code-segment-selected: rgba(238,242,244,0.1) !important;
+  --dsw-alias-markdown-code-segment-unselected: rgba(20,20,26,0.6) !important;
+  --dsw-alias-markdown-inline-code: rgba(238,242,244,0.06) !important;
+  --dsw-alias-markdown-placeholder: rgba(32,32,40,0.9) !important;
+  --dsw-alias-markdown-tag: rgba(238,242,244,0.07) !important;
+
+  --dsw-alias-scrollbar-bg-l1: rgba(229, 32, 58,0.24) !important;
+  --dsw-alias-scrollbar-bg-l2: rgba(229, 32, 58, 0.34) !important;
+  --dsw-alias-scrollbar-hover-l1: rgba(229, 32, 58,0.52) !important;
+  --dsw-alias-scrollbar-hover-l2: rgba(229, 32, 58, 0.62) !important;
+
+  --dsw-alias-state-business-primary: var(--sf-red) !important;
+  --dsw-alias-state-business-tertiary: rgba(238,242,244,0.08) !important;
+  --dsw-alias-state-error-primary: #ff4d4d !important;
+  --dsw-alias-state-error-secondary: #ff6b6b !important;
+  --dsw-alias-state-idle-primary: #4a5058 !important;
+  --dsw-alias-state-success-primary: #57c98a !important;
+  --dsw-alias-state-success-secondary: #7ee0a8 !important;
+  --dsw-alias-state-success-tertiary: #163024 !important;
+  --dsw-alias-state-warn-label: #e8b93a !important;
+  --dsw-alias-state-warn-primary: var(--sf-red) !important;
+  --dsw-alias-state-warn-secondary: #ff8a5b !important;
+  --dsw-alias-state-warn-tertiary: #33200f !important;
+
+  --dsw-alias-switch-thumb: var(--sf-white) !important;
+  --dsw-alias-toast-bg: rgba(12,12,16,0.97) !important;
+  --dsw-alias-toast-label: var(--sf-white) !important;
+  --dsw-alias-tooltip-bg: rgba(6,6,8,0.97) !important;
+  --dsw-alias-tooltip-key-bg: rgba(238,242,244,0.1) !important;
+  --dsw-alias-turn-trigger-bg: rgba(238,242,244,0.05) !important;
+  --dsw-alias-turn-trigger-bg-hover: rgba(238,242,244,0.09) !important;
+
+  --dsw-alias-code-diff-added: rgba(87,201,138,0.12) !important;
+  --dsw-alias-code-diff-deleted: rgba(255,77,77,0.12) !important;
+  --dsw-alias-file-diff-added-bg: rgba(22,48,36,0.6) !important;
+  --dsw-alias-file-diff-added-gutter: rgba(14,38,26,0.7) !important;
+  --dsw-alias-file-diff-added-marker: #57c98a !important;
+  --dsw-alias-file-diff-deleted-bg: rgba(58,22,24,0.6) !important;
+  --dsw-alias-file-diff-deleted-gutter: rgba(38,14,16,0.7) !important;
+  --dsw-alias-file-diff-deleted-marker: #ff4d4d !important;
+
+  --dsw-specific-bubble: rgba(26,26,32,calc(0.9 - 0.16 * var(--f))) !important;
+  --dsw-specific-bubble-highlight: rgba(238,242,244,calc(0.07 + 0.04 * var(--g))) !important;
+  --dsw-specific-input-major: rgba(10,10,14,calc(0.88 - 0.1 * var(--f))) !important;
+  --dsw-specific-login-input: rgba(16,16,21,0.9) !important;
+  --dsw-specific-menu: rgba(8,8,12,0.92) !important;
+  --dsw-menu-surface-fill: rgba(8,8,12,0.92) !important;
+  --dsw-alias-menu-group-header-fill: rgba(10,10,14,0.96) !important;
+  --dsw-specific-selector: rgba(238,242,244,0.12) !important;
+  --dsw-specific-sidebar-fill: rgba(6,6,9,calc(0.86 - 0.12 * var(--f))) !important;
+  --dsw-specific-sidebar-nav-item-active: rgba(238,242,244,calc(0.06 + 0.04 * var(--g))) !important;
+  --dsw-specific-sidebar-nav-item-active-accent: rgba(238,242,244,0.16) !important;
+  --dsw-specific-sidebar-nav-item-hover: rgba(238,242,244,0.06) !important;
+  --dsw-specific-tip: rgba(20,20,26,0.9) !important;
+
+  --dsw-alias-onboarding-accent: var(--sf-red) !important;
+  --dsw-alias-onboarding-card-fill: rgba(10,10,14,0.92) !important;
+  --dsw-alias-onboarding-secondary-fill: rgba(24,24,30,0.94) !important;
+  --dsw-alias-onboarding-checkbox-border: rgba(238,242,244,0.3) !important;
+
+  --dsw-elevation-stroke-color: rgba(238,242,244,0.14) !important;
+  --dsw-shadow-lv2: 0 8px 28px rgba(0,0,0,0.6) !important;
+  --dsw-shadow-lv3: 0 0 0 1px rgba(238,242,244,0.12), 0 18px 46px rgba(0,0,0,0.65) !important;
+  --dsw-menu-backdrop-filter: blur(14px) saturate(120%) !important;
+
+  --dsw-linear-gradient-think: linear-gradient(180deg, #08080a 20%, rgba(8,8,10,0) 100%) !important;
+  --dsw-linear-think-select: linear-gradient(180deg, rgba(20,20,26,0.95) 20%, rgba(20,20,26,0) 100%) !important;
+
+  --dsh-scrollbar-thumb: rgba(229, 32, 58,0.26) !important;
+  --dsh-scrollbar-thumb-hover: rgba(229, 32, 58,0.54) !important;
+}
+
+/* ==========================================================================
+   2. Light theme — kept legible; S.F crimson accent, cool neutrals
+   ========================================================================== */
+body:not([data-ds-dark-theme]) {
+  color: #141014;
+
+  --dsw-alias-bg-base: transparent !important;
+  --dsw-alias-bg-document-preview: #f8f4f5 !important;
+  --dsw-alias-bg-layer-1: rgba(252,248,249,0.84) !important;
+  --dsw-alias-bg-layer-2: rgba(250,244,246,0.9) !important;
+  --dsw-alias-bg-layer-3: rgba(255,252,253,0.95) !important;
+  --dsw-alias-bg-mask-1: rgba(24,10,14,0.22) !important;
+  --dsw-alias-bg-mask-2: rgba(24,10,14,0.1) !important;
+  --dsw-alias-bg-mask-3: rgba(24,10,14,0.34) !important;
+  --dsw-alias-bg-mask-drop: rgba(255,255,255,0.72) !important;
+  --dsw-alias-bg-mask-photo: rgba(24,10,14,0.88) !important;
+  --dsw-alias-bg-module-platform: rgba(248,244,246,0.9) !important;
+  --dsw-alias-bg-multi-select: rgba(248,244,246,0.9) !important;
+  --dsw-alias-bg-overlay: rgba(252,249,250,0.97) !important;
+  --dsw-alias-bg-skeleton: rgba(24,10,14,0.05) !important;
+
+  --dsw-alias-border-l1: rgba(24,10,14,0.1) !important;
+  --dsw-alias-border-l2: rgba(24,10,14,0.18) !important;
+  --dsw-alias-border-l3: rgba(24,10,14,0.24) !important;
+  --dsw-alias-border-l4: rgba(24,10,14,0.28) !important;
+
+  --dsw-alias-brand-primary: #b81a2a !important;
+  --dsw-alias-brand-primary-invert: #fff !important;
+  --dsw-alias-brand-text: #fff !important;
+  --dsw-alias-button-primary-fill: #c01e2f !important;
+  --dsw-alias-button-primary-hover: #d62739 !important;
+  --dsw-alias-button-ghost-active-fill: rgba(24,10,14,0.07) !important;
+  --dsw-alias-button-ghost-active-border: rgba(24,10,14,0.22) !important;
+
+  --dsw-alias-interactive-bg-hover: rgba(24,10,14,0.05) !important;
+  --dsw-alias-interactive-bg-hover-accent: rgba(24,10,14,0.08) !important;
+  --dsw-alias-interactive-bg-active: rgba(24,10,14,0.1) !important;
+
+  --dsw-alias-label-primary: #1a1014 !important;
+  --dsw-alias-label-primary-dimmed: #4a3d42 !important;
+  --dsw-alias-label-secondary: #6b5c62 !important;
+  --dsw-alias-label-tertiary: #94868c !important;
+  --dsw-alias-label-caption: #a99ba1 !important;
+  --dsw-alias-link: #b81a2a !important;
+  --dsw-alias-menu-icon: #4a3d42 !important;
+
+  --dsw-alias-markdown-code-block: rgba(24,10,14,0.06) !important;
+  --dsw-alias-markdown-inline-code: rgba(24,10,14,0.05) !important;
+  --dsw-alias-markdown-code-segment-selected: rgba(24,10,14,0.09) !important;
+
+  --dsw-alias-scrollbar-bg-l1: rgba(229, 32, 58,0.3) !important;
+  --dsw-alias-scrollbar-hover-l1: rgba(229, 32, 58,0.55) !important;
+  --dsw-alias-state-error-primary: #d62739 !important;
+  --dsw-alias-state-success-primary: #2f9b63 !important;
+  --dsw-alias-state-warn-primary: #c01e2f !important;
+
+  --dsw-specific-bubble: rgba(255,252,253,0.9) !important;
+  --dsw-specific-bubble-highlight: rgba(24,10,14,0.07) !important;
+  --dsw-specific-input-major: rgba(255,252,253,0.9) !important;
+  --dsw-specific-sidebar-fill: rgba(250,244,246,0.9) !important;
+  --dsw-specific-sidebar-nav-item-active: rgba(24,10,14,0.07) !important;
+  --dsw-alias-onboarding-accent: #b81a2a !important;
+
+  --dsw-elevation-stroke-color: rgba(24,10,14,0.12) !important;
+  --dsh-scrollbar-thumb: rgba(229, 32, 58,0.3) !important;
+}
+
+/* Right-edge scrollbars (conversation and the right sidebar) read as part of
+   the theme: crimson thumb + a faint crimson track instead of the neutral
+   elevation thumb. */
+body ::-webkit-scrollbar-thumb {
+  background: rgba(229, 32, 58, .42) !important;
+  background-clip: padding-box !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+}
+body ::-webkit-scrollbar-thumb:hover {
+  background: rgba(229, 32, 58, .64) !important;
+}
+body ::-webkit-scrollbar-track {
+  background: rgba(229, 32, 58, .06) !important;
+}
+body ::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+/* Turn navigator rail (the tick ladder on the right of the transcript): the
+   marks otherwise use neutral border/label tokens, so tie the ticks and the
+   active tick to the theme crimson. Selectors use the rail's stable a11y
+   attributes, not the hashed CSS-module class names. */
+nav[aria-label='轮次导航'] button::before,
+nav[aria-label='Turn navigation'] button::before {
+  background: rgba(229, 32, 58, .38) !important;
+}
+nav[aria-label='轮次导航'] button:hover::before,
+nav[aria-label='Turn navigation'] button:hover::before {
+  background: rgba(229, 32, 58, .72) !important;
+}
+nav[aria-label='轮次导航'] button[aria-current='true']::before,
+nav[aria-label='Turn navigation'] button[aria-current='true']::before {
+  background: rgba(229, 32, 58, .98) !important;
+}
+
+/* ==========================================================================
+   3. Brand lockup
+   --------------------------------------------------------------------------
+   The host's own mark + wordmark are React-owned. Following the shipped theme's
+   proven pattern, decorateBrand() appends ONE controlled .sf-brand span into the
+   brand button and hides the two data-slot anchors. No layout surgery, no HUD
+   injection — the failure modes of the earlier theme-layer are avoided.
+   ========================================================================== */
+html[data-sf-brand='on'] [data-slot='sidebar.brand.mark'],
+html[data-sf-brand='on'] [data-slot='sidebar.brand.name'] {
+  display: none !important;
+}
+
+/* Horizontal single-line lockup — DSH's brand slot is only one row tall, so
+   a stacked stele gets its sub-line clipped. Keep it on one line: mark + name
+   + a pill badge, like the shipped endfield theme. */
+.sf-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.sf-brand__mark {
+  display: inline-block;
+  align-self: center;
+  vertical-align: middle;
+  flex: none;
+  width: 14px;
+  height: 32px;
+  background-color: var(--sf-white);
+  -webkit-mask: url(assets/gf-mark-white.png) center/contain no-repeat;
+  mask: url(assets/gf-mark-white.png) center/contain no-repeat;
+  filter: drop-shadow(0 0 calc(12px * var(--g)) rgba(229, 32, 58,calc(.8 * var(--g))));
+}
+body[data-ds-dark-theme] .sf-brand__mark { background-color: var(--sf-white); }
+html[data-sf-brand-tone='red'] .sf-brand__mark { background-color: var(--sf-red); }
+.sf-brand__name {
+  font-family: var(--sf-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--sf-name-ink, var(--dsw-alias-label-primary));
+}
+.sf-brand__name.zh {
+  font-family: var(--sf-sans);
+  font-size: 16px;
+  letter-spacing: var(--sf-brand-zh-track, .34em);
+}
+/* HARNESS badge — white pill (cold white) with dark text. */
+.sf-brand__badge {
+  flex: none;
+  font-family: var(--sf-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  line-height: 1;
+  text-transform: uppercase;
+  padding: 3px 6px 2px;
+  border-radius: calc(var(--r) * .35);
+  background: var(--sf-badge-bg, var(--sf-white));
+  color: #0a0001;
+}
+body[data-ds-dark-theme] .sf-brand__badge { background: var(--sf-badge-bg, var(--sf-white)); color: #0a0001; }
+.sf-brand__badge.zh { font-family: var(--sf-sans); letter-spacing: .1em; }
+
+/* ==========================================================================
+   4. Conversation accents — the same 6 glow points and colour-block logic
+      from the settings lab, expressed against the host's real slots.
+   ========================================================================== */
+
+/* Glow point: composer focus edge breathes with --g. Anchors from live slot dump. */
+[data-slot='conversation.composer']:focus-within,
+[data-slot='conversation.input.dock']:focus-within {
+  box-shadow: 0 calc(-2px * var(--g)) calc(24px * var(--g)) calc(-14px * var(--g)) rgba(229, 32, 58,calc(.55 * var(--g))) !important;
+}
+/* Slider 2 (colour block): panels get a touch more surface fill as --f rises. */
+html[data-sf-fill='on'] [data-slot='sidebar'] {
+  background-color: rgba(12,12,17,calc(.55 * var(--f))) !important;
+}
+
+/* ==========================================================================
+   5. Settings panel — injected into the native settings dialog
+   ========================================================================== */
+#sf-settings-tab { font-family: var(--sf-mono) !important; }
+#sf-settings-panel { padding: 4px 2px 24px; color: var(--dsw-alias-label-primary); }
+#sf-settings-panel .sf-set__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--sf-mono);
+  font-size: 11px;
+  letter-spacing: .18em;
+  color: var(--sf-red-hi);
+  margin: 6px 0 14px;
+  padding-bottom: 10px;
+  border-bottom: var(--sf-line) solid var(--sf-red-20);
+}
+#sf-settings-panel .sf-set__logo {
+  flex: none;
+  display: inline-block;
+  align-self: center;
+  width: 12px;
+  height: 27px;
+  background: #eef2f4;
+  -webkit-mask: url(assets/gf-mark-white.png) center/contain no-repeat;
+  mask: url(assets/gf-mark-white.png) center/contain no-repeat;
+}
+#sf-settings-panel .sf-set__title { display: flex; flex-direction: column; gap: 3px; }
+#sf-settings-panel .sf-set__title i {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: .24em;
+  opacity: .55;
+}
+#sf-settings-panel .sf-set__sec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 4px;
+  padding: 0 4px;
+  font-family: var(--sf-mono);
+  font-size: 10px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--sf-red-hi);
+}
+#sf-settings-panel .sf-set__sec::before {
+  content: '';
+  width: 3px;
+  height: 10px;
+  background: var(--sf-red);
+  box-shadow: 0 0 8px rgba(229, 32, 58,.55);
+}
+#sf-settings-panel .sf-set__sec::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--dsw-alias-border-l1);
+}
+#sf-settings-panel .sf-set__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+#sf-settings-panel .sf-set__text { flex: 1; min-width: 0; }
+#sf-settings-panel .sf-set__text b { display: block; font-size: 13px; font-weight: 600; }
+#sf-settings-panel .sf-set__text i {
+  display: block; font-style: normal; font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); margin-top: 3px; line-height: 1.5;
+}
+#sf-settings-panel .sf-set__ctl { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+#sf-settings-panel input[type='range'] {
+  -webkit-appearance: none; appearance: none; width: 132px; height: 2px;
+  background: var(--dsw-alias-border-l2); border-radius: 2px; outline: none;
+}
+#sf-settings-panel input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--sf-red); cursor: pointer; border: 2px solid #0a0001;
+  box-shadow: 0 0 10px rgba(229, 32, 58,.6);
+}
+#sf-settings-panel input[type='range']::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--sf-red);
+  cursor: pointer; border: 2px solid #0a0001;
+}
+#sf-settings-panel input[type='range'].f::-webkit-slider-thumb { background: #39dcff; box-shadow: 0 0 10px rgba(57,220,255,.6); }
+#sf-settings-panel input[type='range'].f::-moz-range-thumb { background: #39dcff; }
+#sf-settings-panel .sf-set__val {
+  font-family: var(--sf-mono); font-size: 11px; color: var(--sf-red-hi);
+  min-width: 34px; text-align: right;
+}
+#sf-settings-panel .sf-set__val.f { color: #39dcff; }
+/* Pair switches — colour (冷白/绯红) and language (SANGVIS/铁血, HARNESS/终端)
+   share one pill. Labels sit on either side so the two states read instantly. */
+/* Settings nav tab: the S.F crest next to the tab label. */
+#sf-settings-tab { display: inline-flex; align-items: center; gap: 8px; }
+#sf-settings-tab .sf-set__navmark {
+  width: 11px;
+  height: 22px;
+  flex: none;
+  background-color: var(--sf-white);
+  -webkit-mask: url(assets/gf-mark-white.png) center / contain no-repeat;
+  mask: url(assets/gf-mark-white.png) center / contain no-repeat;
+}
+#sf-settings-panel .sf-set__file { display: inline-flex; align-items: center; gap: 6px; }
+#sf-settings-panel .sf-set__presets { display: flex; flex-wrap: wrap; gap: 8px; }
+#sf-settings-panel .sf-set__preset {
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 3px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+#sf-settings-panel .sf-set__preset:hover {
+  background: rgba(229, 32, 58, .12);
+  border-color: rgba(229, 32, 58, .5);
+}
+#sf-settings-panel .sf-set__seg { display: inline-flex; border: 1px solid var(--dsw-alias-border-l2); border-radius: 3px; overflow: hidden; }
+#sf-settings-panel .sf-set__seg button {
+  background: transparent;
+  border: 0;
+  color: var(--dsw-alias-label-primary-dimmed);
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#sf-settings-panel .sf-set__seg button + button { border-left: 1px solid var(--dsw-alias-border-l1); }
+#sf-settings-panel .sf-set__seg button.on {
+  background: rgba(229, 32, 58, .16);
+  color: #fff;
+  box-shadow: inset 0 -1px 0 rgba(229, 32, 58, .7);
+}
+#sf-settings-panel .sf-set__tone { display: inline-flex; align-items: center; gap: 6px; }
+#sf-settings-panel .sf-set__tone-lbl {
+  font-family: var(--sf-mono); font-size: 10px; letter-spacing: .04em;
+  color: var(--dsw-alias-label-tertiary); user-select: none;
+  transition: color .15s ease; white-space: nowrap;
+}
+#sf-settings-panel .sf-set__tone-lbl.on { color: var(--sf-white); }
+#sf-settings-panel .sf-set__tone-right.on { color: var(--sf-red-hi); }
+#sf-settings-panel .sf-set__tone button[role='switch'] {
+  background: rgba(238,242,244,.22) !important;
+  border-color: rgba(238,242,244,.35) !important;
+  min-width: 34px !important;
+}
+#sf-settings-panel .sf-set__tone button[role='switch']::after { background: #eef2f4; }
+#sf-settings-panel .sf-set__tone button[role='switch'][aria-checked='true'] {
+  background: rgba(229, 32, 58,.28) !important;
+  border-color: var(--sf-red) !important;
+}
+#sf-settings-panel .sf-set__tone button[role='switch'][aria-checked='true']::after { background: var(--sf-red); }
+
+/* Grouped rows: several same-family switches share one row to save height. */
+#sf-settings-panel .sf-set__row--multi { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+#sf-settings-panel .sf-set__ctl--groups {
+  display: flex; flex-wrap: wrap; gap: 8px 16px;
+  justify-content: flex-end; min-width: 0;
+}
+#sf-settings-panel .sf-set__grp { display: flex; flex-direction: column; gap: 4px; }
+#sf-settings-panel .sf-set__grp-cap {
+  font-family: var(--sf-mono); font-size: 9px; line-height: 1;
+  letter-spacing: .12em; color: var(--dsw-alias-label-tertiary);
+}
+#sf-settings-panel select {
+  font-family: var(--sf-sans); font-size: 12px; padding: 5px 8px;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 3px; outline: none;
+}
+#sf-settings-panel button[role='switch'] { min-width: 40px; }
+/* Account panel: the host's recharge CTA uses the brand token, which this theme
+   turns crimson. Keep that one button neutral so it does not read as an
+   alarm; theme.js tags it with [data-sf-plain]. */
+/* The host's recharge CTA otherwise picks up the crimson brand token. */
+button[data-sf-plain='1'], a[data-sf-plain='1'], [role='button'][data-sf-plain='1'] {
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--dsw-alias-label-primary) !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+button[data-sf-plain='1']:hover, a[data-sf-plain='1']:hover, [role='button'][data-sf-plain='1']:hover {
+  background: rgba(255, 255, 255, .06) !important;
+}
+
+#sf-settings-panel .sf-set__buttons { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+#sf-settings-panel .sf-set__button {
+  font-family: var(--sf-mono); font-size: 10px; letter-spacing: .08em;
+  padding: 7px 11px; cursor: pointer; border-radius: 2px;
+  background: transparent; color: var(--dsw-alias-label-secondary);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+#sf-settings-panel .sf-set__button:hover { color: var(--sf-white); border-color: rgba(238,242,244,0.32); }
+
+/* ==========================================================================
+   6. Visible S.F identity — direct paint on the host's stable anchors.
+   --------------------------------------------------------------------------
+   The token remap above is intentionally restrained, but on its own it reads as
+   "stock deep grey". These rules use the SAME anchors the shipped theme paints,
+   in crimson, so the identity is actually visible. All colour / background /
+   shadow only — no display, position or size changes, no layout surgery.
+
+   g (glow) 0..1 -> how hard the crimson LIGHTS UP (halos, haze, active rails)
+   f (fill) 0..1 -> how SOLID the panel surfaces get (壁纸 shows through at 0)
+   ========================================================================== */
+
+/* --- Ambient haze: matches the preview lab exactly. The red is a faint
+       bloom in the dark, NOT a coloured fog filling the screen. --- */
+#sf-backdrop .sf-ambient {
+  background: radial-gradient(58% 52% at 72% 46%,
+    rgba(229, 32, 58,calc(0.09 * var(--g))) 0%,
+    transparent 72%);
+}
+
+/* --- New-session: option 4 — GHOST DOT. Transparent ground, a breathing
+       crimson dot and a hairline bottom edge. Replaces the old loud solid
+       block; the dot brightness still rides the glow slider. --- */
+button[class*='newSession'] {
+  background: transparent !important;
+  color: var(--sf-white) !important;
+  border: 0 !important;
+  border-bottom: var(--sf-line) solid rgba(229, 32, 58,calc(0.3 + 0.15 * var(--g))) !important;
+  border-radius: var(--r) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
+button[class*='newSession'] svg { display: none !important; }
+button[class*='newSession']::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--sf-red);
+  box-shadow: 0 0 calc(11px * var(--g)) rgba(229, 32, 58,calc(0.8 * var(--g)));
+  animation: sfGhostPulse 2.4s ease-in-out infinite;
+}
+button[class*='newSession']:hover { background: rgba(255,255,255,.04) !important; }
+
+/* --- Navigation rows: preview language = hairline rail + faint bleed only.
+       No solid red blocks — the red seeps out of the active item, it doesn't
+       paint it. --- */
+nav[class*='panelList'] button[class*='panelRow'][aria-current],
+nav[class*='panelList'] button[class*='panelRow'][data-active='true'] {
+  background-image: none !important;
+  background-color: rgba(255,255,255,.055) !important;
+  box-shadow: inset 0 calc(-1 * var(--sf-line)) 0 rgba(229, 32, 58,calc(0.3 + 0.15 * var(--g))) !important;
+  color: var(--sf-white) !important;
+}
+nav[class*='panelList'] button[class*='panelRow']:not([aria-current]):not([data-active='true']):hover {
+  background-color: rgba(255,255,255,0.04) !important;
+}
+nav[class*='panelList'] button[class*='panelRow'] {
+  border-radius: var(--r) !important;
+}
+/* Avatar / account chip is left untouched — the user avatar keeps its native circle. */
+
+/* --- Workspace / session rows: option C — pure hierarchy, luminance only.
+       The selected row gets a faint lift plus the same breathing ghost dot
+       used by new-session, sitting in the left gutter (no rail, no bleed). --- */
+[data-slot='sidebar.workspaces'] [aria-selected='true'],
+[data-slot='sidebar.workspaces'] [data-selected='true'] {
+  position: relative;
+  background-image: none !important;
+  background-color: rgba(255,255,255,.055) !important;
+  color: var(--sf-white) !important;
+  font-weight: 700 !important;
+  border-radius: calc(var(--r) * .5) !important;
+  padding-left: 17px !important;
+  /* same hairline bottom edge as new-session, inset so it never reflows the row */
+  box-shadow: inset 0 calc(-1 * var(--sf-line)) 0 rgba(229, 32, 58,calc(0.3 + 0.15 * var(--g))) !important;
+}
+[data-slot='sidebar.workspaces'] [aria-selected='true']::before,
+[data-slot='sidebar.workspaces'] [data-selected='true']::before {
+  content: ''; position: absolute; left: 5px; top: 50%;
+  transform: translateY(-50%);
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--sf-red);
+  box-shadow: 0 0 calc(12px * var(--g)) rgba(229, 32, 58,calc(0.9 * var(--g)));
+  animation: sfGhostPulse 2.4s ease-in-out infinite;
+}
+@keyframes sfGhostPulse {
+  0%, 100% { opacity: .55; box-shadow: 0 0 calc(8px * var(--g)) rgba(229, 32, 58,calc(.55 * var(--g))); }
+  50%      { opacity: 1;   box-shadow: 0 0 calc(15px * var(--g)) rgba(229, 32, 58,calc(1 * var(--g))); }
+}
+
+/* --- Hover hygiene: the host paints red hover/active BLOCKS via
+       --dsw-alias-interactive-bg-* tokens. Those tokens are neutralised above,
+       this is the belt-and-braces guard using LIVE slots so any sidebar row
+       hover stays neutral grey even if a future DSH build re-tints the tokens.
+       Excludes the selected row + new-session so their ghost dot / bottom
+       hairline survive. Red is an accent only — never a filled frame. --- */
+[data-slot='sidebar.panellist'] button:hover,
+[data-slot='sidebar.workspaces'] button:hover:not([class*='newSession']),
+[data-slot='sidebar.workspaces'] [role='option']:not([aria-selected='true']):not([data-selected='true']):hover,
+[data-slot='sidebar.workspaces'] [tabindex]:not([aria-selected='true']):not([data-selected='true']):hover {
+  background-image: none !important;
+  background-color: rgba(255,255,255,0.05) !important;
+  border-color: transparent !important;
+}
+
+/* --- Sidebar surface: solid dark block as fill rises, translucent at 0. --- */
+[data-slot='sidebar'] > div {
+  background-color: rgba(9,9,13,calc(0.42 + 0.55 * var(--f))) !important;
+}
+
+/* --- Sidebar crest watermark: REMOVED (2026-11-22).
+       The static full-height crest was only a size experiment. The sidebar
+       backdrop is now the designed layer: breathing + slice-glitch stele,
+       implemented in client/sidebar-art.css + sidebar-art.js and inserted as
+       a controlled .sf-sideart div into the sidebar column.
+       Do not reintroduce [data-slot='sidebar.workspaces']::after here. --- */
+
+/* --- Chat turn number: pure sequential index 01/02/03 in cold grey.
+       Uses a CSS counter instead of DSH's data-chat-turn value, so a DSH
+       change to the attribute format (B1/B2/...) cannot break the display.
+       Static (no pulse) and dimmable via --g. --- */
+[class*='flowItem'][data-chat-turn]:not([data-chat-flow-kind='turn-process']) {
+  position: relative; padding-left: 20px;
+  counter-increment: sf-turn;
+}
+[class*='flowItem'][data-chat-turn]:not([data-chat-flow-kind='turn-process'])::before {
+  content: counter(sf-turn, decimal-leading-zero);
+  position: absolute; top: 2px; left: 0; width: 13px; text-align: right;
+  font-family: var(--sf-mono); font-size: 9px; line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: rgba(138,144,153,calc(0.5 + 0.4 * var(--g)));
+  pointer-events: none;
+}
+
+/* --- THE signature line: the user bubble's crimson bottom edge + soft glow.
+       LIVE DOM dump confirmed the bubble class is `_bubble_1sgyj_1` (a CSS-module
+       hash). `[class*='bubble' i]` matches it case-insensitively. We scope to the
+       chat flow and exclude tooltips/assistant steps so only user bubbles get
+       the crimson underline. --- */
+[data-slot='conversation.chat.flow'] [class*='bubble' i]:not([role='tooltip']):not([class*='tooltip' i]),
+[data-slot='conversation.chat.node'] [class*='bubble' i]:not([role='tooltip']):not([class*='tooltip' i]),
+[data-slot='conversation.user.text.node'] [class*='bubble' i]:not([role='tooltip']),
+[data-chat-flow-kind='user'] [class*='bubble' i]:not([role='tooltip']) {
+  border-bottom: var(--sf-line) solid rgba(229, 32, 58,calc(0.3 + 0.15 * var(--g))) !important;
+  border-radius: calc(2px + var(--r)) calc(2px + var(--r)) calc(2px + var(--r) * .2) calc(2px + var(--r)) !important;
+  box-shadow:
+    0 0 calc(30px * var(--g)) rgba(229, 32, 58,calc(0.09 * var(--g))),
+    inset 0 0 calc(24px * var(--g)) rgba(229, 32, 58,calc(0.06 * var(--g))) !important;
+}
+
+/* --- Code blocks: near-black with a crimson LEFT hairline (preview language). --- */
+[class*='codeBlock'], [class*='CodeBlock'],
+[data-slot='conversation.chat.markdown.fence'], [class*='md-code-block'] {
+  border-left: var(--sf-line) solid rgba(229, 32, 58,calc(0.35 + 0.15 * var(--g))) !important;
+  box-shadow: inset calc(2px * var(--g)) 0 calc(28px * var(--g)) calc(-18px * var(--g)) rgba(229, 32, 58,calc(0.5 * var(--g))) !important;
+}
+
+/* --- Composer: corner radius follows --r, plus the signature crimson hairline
+       along the bottom edge. LIVE slot dump confirms these real containers:
+       conversation.composer / .composer.bar / .composer.dock / conversation.input.dock.
+       We style the bar/dock directly — the outer composer slot alone ignores it. --- */
+[data-slot='conversation.composer.bar'],
+[data-slot='conversation.composer.dock'],
+[data-slot='conversation.input.dock'],
+/* The visible rounded box is the host's [data-composer-card]; it reads
+   --dsw-radius-panel, which is why --r alone never straightened it. */
+[data-composer-card],
+[data-composer-card]::after {
+  border-radius: var(--r) !important;
+  box-shadow: inset 0 calc(-1 * var(--sf-line)) 0 rgba(229, 32, 58,calc(0.4 + 0.2 * var(--g))) !important;
+}
+[data-slot='conversation.composer']:focus-within [data-slot='conversation.composer.bar'],
+[data-slot='conversation.composer']:focus-within [data-slot='conversation.input.dock'],
+[data-slot='conversation.composer.bar']:focus-within {
+  box-shadow: inset 0 calc(-1 * var(--sf-line)) 0 rgba(229, 32, 58,calc(0.6 + 0.3 * var(--g))),
+              0 -2px calc(26px * var(--g)) calc(-12px * var(--g)) rgba(229, 32, 58,calc(0.7 * var(--g))) !important;
+}
+/* The visible text input itself takes the radius too. */
+[data-slot='conversation.composer'] textarea,
+[data-slot='conversation.composer'] [contenteditable='true'],
+[data-slot='conversation.input.dock'] textarea,
+[data-slot='conversation.input.dock'] [contenteditable='true'] {
+  border-radius: calc(var(--r) * .6) !important;
+}
+
+/* --- Composer send button: crimson. --- */
+[data-slot='conversation.composer'] button[aria-label*='send'],
+[data-slot='conversation.composer'] button[class*='send'],
+[data-slot='conversation.composer'] button[class*='Send'] {
+  background: var(--sf-red) !important;
+}
+
+/* --- Links. --- */
+a, [class*='link'] { color: var(--sf-red-hi) !important; }
+
+/* ==========================================================================
+   7. Settings-panel controls — make the switches/sliders read as S.F hardware
+   ========================================================================== */
+#sf-settings-panel button[role='switch'] {
+  -webkit-appearance: none; appearance: none;
+  position: relative; width: 34px; height: 18px; border-radius: 10px;
+  background: #26262e !important; border: 1px solid #3a3a44 !important;
+  cursor: pointer; transition: background .15s, border-color .15s; min-width: 34px !important;
+}
+#sf-settings-panel button[role='switch']::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+  border-radius: 50%; background: #8b8b96; transition: transform .15s, background .15s;
+}
+#sf-settings-panel button[role='switch'][aria-checked='true'] {
+  background: rgba(229, 32, 58,0.28) !important; border-color: var(--sf-red) !important;
+}
+#sf-settings-panel button[role='switch'][aria-checked='true']::after {
+  transform: translateX(16px); background: var(--sf-red);
+  box-shadow: 0 0 8px rgba(229, 32, 58,0.8);
+}
+#sf-settings-panel input[type='range'] {
+  -webkit-appearance: none; appearance: none; width: 132px; height: 3px;
+  background: linear-gradient(90deg, var(--sf-red) 0%, var(--sf-red-lo) 100%) !important;
+  border-radius: 2px; outline: none;
+}
+
+/* ==========================================================================
+   Empty-session hero — tagline, crest icon, status line, ghost breach
+   --------------------------------------------------------------------------
+   Host markup (EmptyHero.tsx):
+     .headline > [fishHitbox(whale)] [titleGroup > span(title) span(badge)]
+   theme.js hides the fish, drops the crest into its spot, retitles the badge,
+   appends one status line under the title group, and replaces the host home
+   whale canvas with a ghost-crest breach on blank-home clicks.
+   ========================================================================== */
+:root { --sf-hero-mark: url("data:image/png;base64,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"); }
+
+[data-sf-hero-row] { position: relative; }
+
+[data-sf-hero] { color: var(--sf-white) !important; }
+
+[data-sf-hero-icon] { display: none !important; }
+
+.sf-hero__mark {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 38px;
+  background: var(--sf-white);
+  -webkit-mask-image: var(--sf-hero-mark);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+  mask-image: var(--sf-hero-mark);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  opacity: .85;
+  cursor: pointer;
+}
+.sf-hero__mark:hover { opacity: 1; }
+.sf-hero__mark:active { transform: scale(.94); }
+
+/* host whale canvas off; our data-pulse takes over */
+[data-home-whale] { display: none !important; }
+
+.sf-breach {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* One click spawns a .sf-rain overlay: matrix-style columns of monospace
+   glyphs falling through the home. theme.js builds the columns from the
+   layer size and removes the node after ~3.2s, so repeats never stack. */
+.sf-rain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sf-rain .col {
+  position: absolute;
+  top: -300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 14px;
+  font: 10px/1.25 var(--sf-mono);
+  color: rgba(238,242,244,.62);
+  text-shadow: 0 0 6px rgba(238,242,244,.3);
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.22) 34%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.22) 34%, #000 100%);
+  animation: sfRainFall var(--dur, 1.8s) linear var(--d, 0ms) forwards;
+}
+.sf-rain .col b {
+  font-weight: 400;
+  opacity: .55;
+}
+.sf-rain .col b:last-child {
+  opacity: 1;
+  color: #eef2f4;
+  text-shadow: 0 0 10px rgba(238,242,244,.55);
+}
+.sf-rain .col.hot {
+  color: rgba(255,91,110,.55);
+  text-shadow: 0 0 8px rgba(229, 32, 58,.42);
+}
+.sf-rain .col.hot b:last-child {
+  color: #ff5b6e;
+  text-shadow: 0 0 12px rgba(229, 32, 58,.7);
+}
+
+@keyframes sfRainFall {
+  0%   { transform: translateY(0); opacity: 0; }
+  8%   { opacity: 1; }
+  80%  { opacity: .85; }
+  100% { transform: translateY(var(--to, 720px)); opacity: 0; }
+}
+
+.sf-hero__mark.pulse {
+  filter: drop-shadow(0 0 9px rgba(229, 32, 58,.55));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-breach { display: none; }
+}
+
+/* ============================================================ width-handle flow
+   The transcript's left/right width strips are host-owned (.widthHandle): a 10px
+   col-resize area whose ::after is a 2px glow, drawn only with [data-dragging]
+   and positioned by --dsh-width-handle-pointer-y (fallback 50%). Everything
+   below is additive decoration:
+
+   - [data-width-handle] is the host's own stable attribute on those strips, because
+     the host's class name is build-hashed; data-side alone is not unique either.
+   - ::before carries ONLY the travelling band (no always-on line): it sweeps
+     through the strip during each cycle and is off-screen the rest of the time,
+     so the axis reads as a passing light rather than a permanent rule.
+   - :hover reveals the host's OWN pointer-following glow (::after) unchanged in
+     shape, and the script feeds the pointer Y into the host's own variable, so
+     the glow lands under the cursor immediately.
+
+   Nothing here sets size, position, z-index or pointer events on the strip or
+   its pseudo-elements that the host uses for dragging. */
+[data-width-handle]::before, [data-sf-h]::before {
+  content: '' !important;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-radius: 1px;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to bottom, rgba(229, 32, 58, 0.26), rgba(229, 32, 58, 0.26)),
+    linear-gradient(
+      to bottom,
+      rgba(229, 32, 58, 0) 0%,
+      rgba(229, 32, 58, 0.32) 44%,
+      rgba(229, 32, 58, 0.62) 47.5%,
+      var(--sf-red) 50%,
+      rgba(229, 32, 58, 0.62) 52.5%,
+      rgba(229, 32, 58, 0.32) 56%,
+      rgba(229, 32, 58, 0) 60%,
+      rgba(229, 32, 58, 0) 100%
+    );
+  background-size: 100% 100%, 100% 200%;
+  background-repeat: no-repeat, no-repeat;
+  /* splitter-flow.js writes --sf-flow-y every frame; 130% parks the band above */
+  background-position: 0 0, 0 var(--sf-flow-y, 130%);
+  opacity: 0.9;
+}
+
+[data-width-handle][data-side='left']::before, [data-sf-h][data-side='left']::before { right: 4px; }
+[data-width-handle][data-side='right']::before, [data-sf-h][data-side='right']::before { left: 4px; }
+
+/* The host's own glow, visible on hover instead of only mid-drag. Opacity is
+   the one property its rule owns with no !important, so overriding it cannot
+   fight a later host rule that also uses !important. */
+[data-width-handle]:hover::after, [data-sf-h]:hover::after { opacity: 1 !important; }
+
+/* Conversation header: the host draws a 0.5px border-bottom; tint it crimson. */
+[data-slot='conversation.header'] header,
+header[data-window-drag] {
+  border-bottom-color: rgba(229, 32, 58, calc(0.28 + 0.22 * var(--g))) !important;
+  border-bottom-width: 1px !important;
+}
+
+/* The header bottom rule carries the same travelling band; splitter-flow.js
+   writes --sf-flow-x every frame (130% parks it left of the header). */
+[data-slot='conversation.header'] header,
+header[data-window-drag] {
+  background-image: linear-gradient(
+    90deg,
+    rgba(229, 32, 58,0) 0%,
+    rgba(229, 32, 58,.32) 44%,
+    rgba(229, 32, 58,.62) 47.5%,
+    var(--sf-red) 50%,
+    rgba(229, 32, 58,.62) 52.5%,
+    rgba(229, 32, 58,.32) 56%,
+    rgba(229, 32, 58,0) 60%,
+    rgba(229, 32, 58,0) 100%
+  );
+  background-size: 200% 1px;
+  background-repeat: no-repeat;
+  background-position: var(--sf-flow-x, 130%) 100%;
+}
+
+/* 「关闭显示」: hide the three vertical guide lines and the header rule. */
+html[data-sf-flow-mode='hidden'] [data-width-handle]::before,
+html[data-sf-flow-mode='hidden'] [data-sf-h]::before {
+  display: none !important;
+}
+html[data-sf-flow-mode='hidden'] [data-slot='conversation.header'] header,
+html[data-sf-flow-mode='hidden'] header[data-window-drag] {
+  background-image: none !important;
+  border-bottom-color: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-width-handle]::before,
+  [data-sf-h]::before {
+    background-image: linear-gradient(to bottom, rgba(229, 32, 58, 0.26), rgba(229, 32, 58, 0.26));
+    background-size: 100% 100%;
+    background-position: 0 0;
+  }
+  [data-slot='conversation.header'] header,
+  header[data-window-drag] {
+    background-image: none;
+  }
+}
+

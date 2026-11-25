@@ -1,0 +1,88 @@
+<!-- ==========================================================================
+     S.F // 铁血工造 — DSH 开屏片段（注入用）
+     --------------------------------------------------------------------------
+     使用方法：把这段 HTML 贴进页面（不需要 <html>/<head>/<body>），
+     再引入 splash.css 与 splash.js 即可。动画全部 CSS 驱动，
+     声音走 <audio> 解码播放（见 assets/sf-boot.mp3），不做实时合成。
+
+     可调属性（写在 #sfSplash 上）：
+       data-audio="assets/sf-boot.mp3"  开机音（相对本文件 / 脚本路径）
+       data-out="assets/sf-out.mp3"     关闭音
+       data-auto="7000"                 无人操作时自动放行（毫秒，0 = 一直等点击）
+       data-remove="1"                  关闭后把节点移除（默认 1）
+     ========================================================================== -->
+<div class="sf-splash" id="sfSplash"
+     data-audio="assets/sf-boot.mp3"
+     data-out="assets/sf-out.mp3"
+     data-auto="0"
+     data-remove="1"
+     role="dialog" aria-label="S.F 铁血工造 启动画面">
+
+  <div class="sf-stage" id="sfStage">
+
+    <div class="sf-grid"></div>
+    <canvas class="sf-dust" id="sfDust"></canvas>
+    <div class="sf-sweep"></div>
+
+    <div class="sf-lockup" id="sfLockup">
+      <div class="sf-halo"></div>
+      <div class="sf-hexring"></div>
+      <div class="sf-float">
+        <div class="sf-mask">
+          <div class="sf-mark" role="img" aria-label="S.F 铁血工造 SANGVIS FERRI"></div>
+          <div class="sf-ghost sf-g-cyan"></div>
+          <div class="sf-ghost sf-g-red"></div>
+          <div class="sf-ghost sf-g-white"></div>
+        </div>
+        <div class="sf-edge"></div>
+      </div>
+      <div class="sf-flash"></div>
+    </div>
+
+    <div class="sf-hud" id="sfHud">
+      <div class="sf-tl">
+        <div class="sf-brand">S.F <span>//</span> SANGVIS FERRI</div>
+        <span class="sf-line" style="--d:.05s"><b>铁血工造</b> · 战术工业集团</span>
+        <span class="sf-line" style="--d:.14s">IDENTITY SYS &nbsp;v.2031.04</span>
+        <span class="sf-line" style="--d:.23s">OPEN CHANNEL &nbsp;/&nbsp; <i id="sfLk">搜索中…</i></span>
+      </div>
+      <div class="sf-tr">
+        <div class="sf-brand"><span>SEC //</span> 00</div>
+        <span class="sf-line" style="--d:.10s">NODE &nbsp; SF-03 / 07</span>
+        <span class="sf-line" style="--d:.19s">SIGNAL &nbsp; <b>98.6%</b></span>
+        <span class="sf-line" style="--d:.28s">MODE &nbsp; 待机</span>
+        <div class="sf-snd" id="sfSnd" title="音效开关 / SOUND" role="button" tabindex="0">
+          <span class="sf-snd-dot"></span>
+          <span id="sfSndLabel">SND ON</span>
+        </div>
+      </div>
+      <div class="sf-bl">
+        <span class="sf-line"><span class="sf-dot"></span>REC &nbsp; <b id="sfTc">00:00:00:00</b></span>
+        <span class="sf-line" style="--d:.12s">GRID &nbsp; 7F-2A &nbsp;/&nbsp; UNIT SF-0</span>
+        <span class="sf-line" style="--d:.24s">LAT 31.20 &nbsp; LON 121.47</span>
+      </div>
+      <div class="sf-br">
+        <span class="sf-line" style="--d:.02s"><b>EST. 2031</b></span>
+        <span class="sf-line" style="--d:.12s">ALL UNITS STANDBY</span>
+        <span class="sf-line" style="--d:.24s">© SANGVIS FERRI</span>
+      </div>
+    </div>
+
+    <div class="sf-hint" id="sfHint">
+      <div class="sf-hint-in">
+        <b>点击关闭</b><i class="sf-sep"></i><span>CLICK TO DISMISS</span>
+      </div>
+    </div>
+
+    <div class="sf-corners"><i></i><i></i><i></i><i></i></div>
+    <div class="sf-ticker"><div id="sfTick"></div></div>
+    <div class="sf-scan"></div>
+    <div class="sf-vig"></div>
+    <div class="sf-grain"></div>
+    <div class="sf-noise"></div>
+
+  </div>
+
+  <audio id="sfAudioBoot" preload="auto"></audio>
+  <audio id="sfAudioOut" preload="auto"></audio>
+</div>

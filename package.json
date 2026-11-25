@@ -1,0 +1,36 @@
+{
+  "name": "dsh-sf-theme",
+  "version": "0.3.0",
+  "description": "《少女前线》铁血工造（SANGVIS FERRI）主题 for the DeepSeek Harness Web GUI — 黑底绯红 HUD、伊莱莎 / 代理人动态壁纸、S.F 开屏动画，辉光/色块/圆角/品牌可调。同人非商用。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "theme",
+    "skin",
+    "girls-frontline",
+    "sangvis-ferri",
+    "sf"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "icon": "./icon.png",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "client",
+    "icon.png",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

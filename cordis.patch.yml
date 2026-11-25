@@ -1,0 +1,7 @@
+# dsh bundle patch — inserts the S.F theme into a profile's layer stack.
+#
+# Host-only plugin (no dsh.client facet): it registers a prefix route and
+# index-injection rows; the browser half is plain JS/CSS it serves.
+- insert:
+    - id: dsh-sf-theme
+      name: dsh-sf-theme
