@@ -140,7 +140,11 @@
 
   /* ---- RGB 重影：固定 0.34s 闪动，间隔读 --sf-sideart-flash（秒） ------ */
   var flashTimer = 0
+  function asleep() {
+    return html.getAttribute('data-sf-sleep') === 'on'
+  }
   function flashMs() {
+    if (asleep()) return 0
     if (html.getAttribute('data-sf-sideart-flash') === 'off') return 0
     var raw = window.getComputedStyle(html).getPropertyValue('--sf-sideart-flash')
     var sec = parseFloat(raw)
@@ -163,6 +167,13 @@
     if (ms) flashTimer = window.setTimeout(flashTick, ms)
   }
   document.addEventListener('sf-flash-update', scheduleFlash)
+  document.addEventListener('sf-sleep-change', function () {
+    if (asleep()) {
+      var mark = document.querySelector('.sf-sideart__mark')
+      if (mark) mark.classList.remove('is-flashing')
+    }
+    scheduleFlash()
+  })
   scheduleFlash()
 
   /* ---- 被 React 冲掉就补回来 ------------------------------------------ */

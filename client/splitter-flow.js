@@ -71,7 +71,14 @@
   }
 
   /* ---- per-frame paint ------------------------------------------------- */
+  function asleep() {
+    return document.documentElement.getAttribute('data-sf-sleep') === 'on'
+  }
+
   function tick() {
+    /* Sleep mode stops the loop instead of parking it every frame: no lines to
+       draw, so no reason to hold 60 rAF callbacks awake. */
+    if (asleep()) { parkAll(); flow.raf = 0; return }
     flow.raf = window.requestAnimationFrame(tick)
     var m = mode()
     if (m === 'off' || m === 'hidden') { parkAll(); flow.wasOff = true; return }
@@ -189,6 +196,19 @@
     } catch (e) {}
     try { document.addEventListener('sf-flow-update', restartFlow) } catch (e) {}
     try { document.addEventListener('sf-flow-mode', restartFlow) } catch (e) {}
+    try {
+      document.addEventListener('sf-sleep-change', function (ev) {
+        var on = ev && ev.detail && ev.detail.on
+        if (on) {
+          if (flow.raf) { window.cancelAnimationFrame(flow.raf); flow.raf = 0 }
+          parkAll()
+          return
+        }
+        flow.wasOff = true
+        flow.cycleStart = now()
+        if (!flow.raf) tick()
+      })
+    } catch (e) {}
     window.setInterval(hostPathScan, 1500)
     flow.cycleStart = now()
     tick()

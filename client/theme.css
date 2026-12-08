@@ -414,13 +414,19 @@ html[data-sf-brand='on'] [data-slot='sidebar.brand.name'] {
   flex: none;
   width: 14px;
   height: 32px;
-  background-color: var(--sf-white);
+  /* The crest is the sleep switch: crimson awake, cold white asleep. Its colour
+     is no longer a setting, so it reads as state at a glance. */
+  cursor: pointer;
+  background-color: var(--sf-red);
   -webkit-mask: url(assets/gf-mark-white.png) center/contain no-repeat;
   mask: url(assets/gf-mark-white.png) center/contain no-repeat;
   filter: drop-shadow(0 0 calc(12px * var(--g)) rgba(229, 32, 58,calc(.8 * var(--g))));
 }
-body[data-ds-dark-theme] .sf-brand__mark { background-color: var(--sf-white); }
-html[data-sf-brand-tone='red'] .sf-brand__mark { background-color: var(--sf-red); }
+body[data-ds-dark-theme] .sf-brand__mark { background-color: var(--sf-red); }
+html[data-sf-sleep] .sf-brand__mark {
+  background-color: var(--sf-white);
+  filter: none;
+}
 .sf-brand__name {
   font-family: var(--sf-mono);
   font-size: 13px;
@@ -1104,3 +1110,37 @@ html[data-sf-flow-mode='hidden'] header[data-window-drag] {
   }
 }
 
+
+/* ==========================================================================
+   Sleep mode — the one switch that stops every moving part this theme owns.
+   It is state, not a preset: no token (--g / --f / --r …) changes, so waking
+   restores exactly the look that was there before the switch.
+   ========================================================================== */
+html[data-sf-sleep],
+html[data-sf-sleep] body { background-color: #000 !important; }
+html[data-sf-sleep] #sf-backdrop { display: none !important; }
+
+/* Border flow: drop the travelling bands and the header rule. The frame keeps
+   its hairlines; only the motion goes. */
+html[data-sf-sleep] [data-width-handle]::before,
+html[data-sf-sleep] [data-sf-h]::before { display: none !important; }
+html[data-sf-sleep] [data-slot='conversation.header'] header,
+html[data-sf-sleep] header[data-window-drag] {
+  background-image: none !important;
+  border-bottom-color: transparent !important;
+}
+
+/* Breathing dots, the sidebar stele and any running code rain freeze in place. */
+html[data-sf-sleep] button[class*='newSession']::before,
+html[data-sf-sleep] [data-slot='sidebar.workspaces'] [aria-selected='true']::before,
+html[data-sf-sleep] [data-slot='sidebar.workspaces'] [data-selected='true']::before {
+  animation: none !important;
+}
+html[data-sf-sleep] .sf-sideart__mk { animation: none !important; opacity: .35; }
+html[data-sf-sleep] .sf-sideart__halo,
+html[data-sf-sleep] .sf-sideart__gh { display: none !important; }
+html[data-sf-sleep] .sf-rain { animation: none !important; opacity: 0 !important; }
+
+/* No boot animation over a sleeping page (the gate row also skips opening it;
+   this covers a page that was already mounted when the switch flipped). */
+html[data-sf-sleep] .sf-splash { display: none !important; }

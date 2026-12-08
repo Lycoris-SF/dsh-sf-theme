@@ -41,7 +41,6 @@
     splashVolume: 40,  // 0..100  boot/close sound level (default 40)
     brandName: 'en',   // 'en' SANGVIS FERRI | 'zh' 铁血工造
     brandBadge: 'harness', // 'harness' | 'cn' 指挥终端
-    brandTone: 'white', // 'white' | 'red'  logo/mark colour — left-right switch
     brandInk: 'white',  // 'white' | 'red'  badge chip — left-right switch
     brandZhTrack: 34,   // 0..100  zh wordmark letter-spacing (n/100 em)
     sideartSize: 66,    // 40..140  sidebar crest mark width (px, height = ×2.3636)
@@ -79,7 +78,7 @@
       settings: {
         glow: 100, fill: 0, radius: 'round', scan: 85, bgVis: 0,
         videoSpeed: 130, crt: true,
-        brandTone: 'red', brandInk: 'red', brandZhTrack: 44,
+        brandInk: 'red', brandZhTrack: 44,
         sideartSize: 88, sideartFlash: 6, sideartFlashOn: true,
         flowSpeed: 3, flowGap: 0, flowMode: 'all'
       }
@@ -90,7 +89,7 @@
       settings: {
         glow: 8, fill: 92, radius: 'square', scan: 0, bgVis: 0,
         crt: false,
-        brandTone: 'white', brandInk: 'white', brandZhTrack: 30,
+        brandInk: 'white', brandZhTrack: 30,
         sideartSize: 46, sideartFlashOn: false,
         flowMode: 'off', flowSpeed: 4, flowGap: 0
       }
@@ -129,9 +128,9 @@
       var vs = Number(value)
       if (isFinite(vs)) value = Math.min(200, Math.max(50, vs))
     }
-    // The three brand tones used to be a select or a 0..100 slider. Both
-    // migrate to the two-state switch: numeric >= 50 means crimson.
-    if (name === 'brandTone' || name === 'brandInk') {
+    // The badge ink used to travel with the crest tone; only the badge is a
+    // setting now, and the crest colour is the sleep indicator.
+    if (name === 'brandInk') {
       if (value !== 'red' && value !== 'white') {
         var tv = Number(value)
         value = isFinite(tv) && tv >= 50 ? 'red' : 'white'
@@ -145,6 +144,90 @@
     try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)) } catch (e) { /* session-only */ }
     applySettings()
     if (window.__dshSfTheme.syncPanel) window.__dshSfTheme.syncPanel()
+  }
+
+  /* ------------------------------------------------------------ sleep mode */
+  // One boolean, mirrored in localStorage so a reload paints asleep on the first
+  // frame; the host file is the truth, and an SSE stream pushes changes (the
+  // crest click, or an agent POSTing to /dsh-sf-theme/sleep). Sleep is NOT a
+  // setting: presets never touch it, and waking restores the previous look.
+  var SLEEP_KEY = 'dsh-sf-theme.sleep'
+  var sleepOn = false
+  var sleepApplied = null
+  var sleepStream = null
+
+  function readSleepMirror() {
+    try { return window.localStorage.getItem(SLEEP_KEY) === '1' } catch (e) { return false }
+  }
+
+  function writeSleepMirror(on) {
+    try { window.localStorage.setItem(SLEEP_KEY, on ? '1' : '0') } catch (e) { /* session-only */ }
+  }
+
+  function reflectSleepMark() {
+    var mark = doc.querySelector('.sf-brand__mark')
+    if (!mark) return
+    mark.setAttribute('title', sleepOn ? '睡眠模式：点击唤醒' : '睡眠模式：点击进入')
+  }
+
+  /* Sleeping means: no wallpaper decode, no flow rAF, no crest animation, black
+     ground. Everything else (glow / fill / radius …) keeps the value the presets
+     left behind, so waking looks exactly like before the switch. */
+  function applySleep(on) {
+    on = !!on
+    if (sleepApplied === on) return
+    sleepApplied = on
+    sleepOn = on
+    writeSleepMirror(on)
+    if (on) html.setAttribute('data-sf-sleep', 'on')
+    else html.removeAttribute('data-sf-sleep')
+    var bd = doc.getElementById('sf-backdrop')
+    var v = bd && bd.__sfVideo
+    if (v) {
+      try {
+        if (on) v.pause()
+        else if (setting('backdrop')) v.play().catch(function () {})
+      } catch (e) { /* the decoder may be gone with a torn-down source */ }
+    }
+    if (on) {
+      // A sleeping page must not sit under the boot animation.
+      try { if (window.SF_Splash && window.SF_Splash.dismiss) window.SF_Splash.dismiss() } catch (e) {}
+      try { html.removeAttribute('data-sf-splash') } catch (e) {}
+    }
+    reflectSleepMark()
+    try { doc.dispatchEvent(new CustomEvent('sf-sleep-change', { detail: { on: on } })) } catch (e) {}
+  }
+
+  function setSleep(on) {
+    applySleep(on) // optimistic: the click lands before the round trip; the echo corrects it
+    if (!window.fetch) return
+    window.fetch(BASE + '/sleep', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ on: !!on })
+    }).then(function (r) { return r.ok ? r.json() : null }).then(function (j) {
+      if (j && typeof j.on === 'boolean') applySleep(j.on)
+    }).catch(function () { /* host down: the mirror keeps the local state */ })
+  }
+
+  function initSleep() {
+    applySleep(readSleepMirror())
+    if (window.fetch) {
+      window.fetch(BASE + '/sleep', { cache: 'no-store' }).then(function (r) {
+        return r.ok ? r.json() : null
+      }).then(function (j) {
+        if (j && typeof j.on === 'boolean') applySleep(j.on)
+      }).catch(function () { /* older host without the route: stay on the mirror */ })
+    }
+    if (!window.EventSource) return
+    try {
+      sleepStream = new window.EventSource(BASE + '/sleep/events')
+      sleepStream.onmessage = function (ev) {
+        var data = null
+        try { data = JSON.parse(ev.data) } catch (e) { return }
+        if (data && typeof data.on === 'boolean') applySleep(data.on)
+      }
+    } catch (e) { sleepStream = null }
   }
 
   /* ------------------------------------------------------------ css link */
@@ -192,11 +275,20 @@
     eliza: BASE + '/assets/eliza-bg.mp4?v=3',
     agent: BASE + '/assets/agent-bg.mp4?v=2'
   }
+  /* Asleep means no decode: every play path funnels through here so a wallpaper
+     load that lands mid-sleep cannot restart the video. */
+  function playIfAwake(v) {
+    try {
+      if (sleepOn) { v.pause(); return }
+      v.play().catch(function () {})
+    } catch (e) { /* autoplay may be blocked */ }
+  }
+
   function loadWallpaper(v, key) {
     var url = VIDEO_URLS[key] || VIDEO_URLS.eliza
     function fallback() {
       if (customActive) return
-      try { v.src = url; v.load(); v.play().catch(function () {}) } catch (e) {}
+      try { v.src = url; v.load(); playIfAwake(v) } catch (e) {}
     }
     if (v.__sfBlob) { try { URL.revokeObjectURL(v.__sfBlob); v.__sfBlob = '' } catch (e) {} }
     if (!window.fetch || !window.URL || !URL.createObjectURL) { fallback(); return }
@@ -209,7 +301,7 @@
         v.__sfBlob = URL.createObjectURL(b)
         v.src = v.__sfBlob
         v.load()
-        v.play().catch(function () {})
+        playIfAwake(v)
       } catch (e) { fallback() }
     }).catch(fallback)
   }
@@ -222,7 +314,7 @@
     el.setAttribute('aria-hidden', 'true')
     if (video) {
       var v = doc.createElement('video')
-      v.autoplay = true; v.loop = true; v.muted = true
+      v.autoplay = !sleepOn; v.loop = true; v.muted = true
       v.setAttribute('playsinline', ''); v.setAttribute('preload', 'auto')
       el.appendChild(v)
       loadWallpaper(v, setting('wallSource') === 'agent' ? 'agent' : 'eliza')
@@ -235,11 +327,11 @@
         if (gap > 0) {
           v.pause()
           window.setTimeout(function () {
-            try { v.currentTime = 0; v.play().catch(function () {}) } catch (e) {}
+            try { v.currentTime = 0; playIfAwake(v) } catch (e) {}
           }, Math.min(60, gap) * 1000)
         }
       })
-      try { v.play().catch(function () {}) } catch (e) { /* autoplay may be blocked */ }
+      playIfAwake(v)
     }
     ;(doc.body || html).appendChild(el)
     return el
@@ -264,7 +356,7 @@
     // If the gap was cleared while a black hold was pending, the video can be
     // left paused at its end — nudge it back into seamless play.
     if (gap <= 0) {
-      try { if (v.ended || (v.paused && v.currentTime > 0 && v.currentTime >= v.duration - 0.1)) { v.currentTime = 0; v.play().catch(function () {}) } } catch (e) {}
+      try { if (v.ended || (v.paused && v.currentTime > 0 && v.currentTime >= v.duration - 0.1)) { v.currentTime = 0; playIfAwake(v) } } catch (e) {}
     }
   }
 
@@ -293,7 +385,7 @@
       bd.style.backgroundImage = ''
       bd.style.backgroundSize = ''
       bd.style.backgroundPosition = ''
-      if (v) { try { v.style.display = ''; v.src = url; v.load(); v.play().catch(function () {}) } catch (e) {} }
+      if (v) { try { v.style.display = ''; v.src = url; v.load(); playIfAwake(v) } catch (e) {} }
     } else {
       if (v) { try { v.pause(); v.style.display = 'none' } catch (e) {} }
       bd.style.backgroundImage = 'url("' + url + '")'
@@ -390,11 +482,18 @@
     var span = doc.createElement('span')
     span.className = 'sf-brand'
     var mark = doc.createElement('span'); mark.className = 'sf-brand__mark'
+    /* The mark is the sleep switch. It sits inside the host's brand button, so
+       the click has to be stopped here — otherwise the host acts on it too. */
+    mark.addEventListener('click', function (ev) {
+      ev.preventDefault(); ev.stopPropagation()
+      setSleep(!sleepOn)
+    })
     var name = doc.createElement('b'); name.className = 'sf-brand__name'
     var badge = doc.createElement('em'); badge.className = 'sf-brand__badge'
     span.appendChild(mark); span.appendChild(name); span.appendChild(badge)
     button.appendChild(span)
     syncBrandCopy()
+    reflectSleepMark()
   }
 
   /* Badge and wordmark inks are independent left↔right sliders (0 = cold
@@ -423,10 +522,8 @@
       badge.textContent = b === 'cn' ? '指挥终端' : 'HARNESS'
       badge.classList.toggle('zh', b === 'cn')
     }
-    if (setting('brandTone') === 'red') html.setAttribute('data-sf-brand-tone', 'red')
-    else html.removeAttribute('data-sf-brand-tone')
-    // Two two-state inks remain: logo mark and badge chip. The wordmark is
-    // fixed cold white.
+    // The wordmark is fixed cold white; the crest colour now carries the sleep
+    // state (see theme.css), so it is not a setting any more.
     var badgeT = inkValue('brandInk')
     html.style.setProperty('--sf-badge-bg', inkMix([238, 242, 244], [255, 43, 58], badgeT))
     html.style.setProperty('--sf-name-ink', '#eef2f4')
@@ -812,10 +909,7 @@
       { caption: '主名', control: pairSwitch('brandName', 'en', 'zh', 'SANGVIS', '铁血') },
       { caption: '徽章', control: pairSwitch('brandBadge', 'harness', 'cn', 'HARNESS', '终端') }
     ]))
-    panel.appendChild(groupRow('品牌配色', '徽记 / 徽章：拨左冷白，拨右绯红', [
-      { caption: '徽记', control: toneSwitch('brandTone') },
-      { caption: '徽章', control: toneSwitch('brandInk') }
-    ]))
+    panel.appendChild(row('brandInk', '徽章配色', '拨左冷白，拨右绯红；徽记颜色改为睡眠状态指示', toneSwitch('brandInk')))
 
     panel.appendChild(section('侧栏'))
     panel.appendChild(row('sideartSize', '侧栏徽记大小', '碑形标宽度 40–140px，高度按 1 : 2.37 等比缩放', rangeControl('sideartSize', '', 140, 40)))
@@ -879,6 +973,15 @@
     for (var s = 0; s < segs.length; s += 1) syncSeg(segs[s].getAttribute('data-sf-seg'))
   }
   window.__dshSfTheme.syncPanel = syncPanel
+  // Sleep from the console: __dshSfTheme.sleep(true) / sleep() returns the state.
+  window.__dshSfTheme.sleep = function (on) {
+    if (on === undefined) return sleepOn
+    setSleep(!!on)
+    return sleepOn
+  }
+  window.__dshSfTheme.sleepStream = function () {
+    return { open: sleepStream !== null, on: sleepOn, mirror: readSleepMirror() }
+  }
   // Manual escape hatch: console __dshSfTheme.buildSettings() mounts the tab on demand.
   window.__dshSfTheme.buildSettings = function () {
     ensureSettingsPanel()
@@ -1151,6 +1254,7 @@
 
   /* ------------------------------------------------------------ boot */
   function boot() {
+    initSleep()   // before the layers exist: a sleeping page never starts decoding
     injectCss()
     loadSideart()
     loadHandleFlow()
