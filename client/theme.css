@@ -1116,19 +1116,16 @@ html[data-sf-flow-mode='hidden'] header[data-window-drag] {
    It is state, not a preset: no token (--g / --f / --r …) changes, so waking
    restores exactly the look that was there before the switch.
    ========================================================================== */
+/* The ground is the theme's own ink (#040405), not pure black: matching the
+   backdrop's base colour is what keeps the switch from looking like a hole. */
 html[data-sf-sleep],
-html[data-sf-sleep] body { background-color: #000 !important; }
+html[data-sf-sleep] body { background-color: var(--sf-ink-1000, #040405) !important; }
 html[data-sf-sleep] #sf-backdrop { display: none !important; }
 
-/* Border flow: drop the travelling bands and the header rule. The frame keeps
-   its hairlines; only the motion goes. */
-html[data-sf-sleep] [data-width-handle]::before,
-html[data-sf-sleep] [data-sf-h]::before { display: none !important; }
-html[data-sf-sleep] [data-slot='conversation.header'] header,
-html[data-sf-sleep] header[data-window-drag] {
-  background-image: none !important;
-  border-bottom-color: transparent !important;
-}
+/* Border flow keeps whatever the flow-mode setting says: 关闭显示 stays off,
+   and every moving mode parks its travelling band (splitter-flow.js stops the
+   loop) — that is 不流动, not 关闭. No rule here hides the guide lines; the
+   existing html[data-sf-flow-mode='hidden'] rules own that. */
 
 /* Breathing dots, the sidebar stele and any running code rain freeze in place. */
 html[data-sf-sleep] button[class*='newSession']::before,
