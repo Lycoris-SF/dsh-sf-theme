@@ -49,11 +49,13 @@
     sideartFlashOn: true, // RGB ghost flicker on/off
     flowSpeed: 4,        // 2..12s  width-handle sweep duration
     flowGap: 0,          // 0..10s  pause between sweeps
-    flowMode: 'seq'      // 'hidden' | 'off' | 'all' | 'seq'  line mode
+    flowMode: 'seq',     // 'hidden' | 'off' | 'all' | 'seq'  line mode
+    composerHint: 'sf'   // 'sf' quotes | 'default' host stock copy
   }
 
   var lastFlowSig = null
   var lastWallSource = null
+  var lastComposerHint = null
   /* Whole-theme presets: one click applies a complete setting snapshot, so a
      newcomer sees what the theme can look like without touching 20 sliders.
      Everything stays editable afterwards. */
@@ -486,6 +488,13 @@
     html.setAttribute('data-sf-fill', setting('fill') > 0 ? 'on' : 'off')
     if (setting('crt')) html.removeAttribute('data-sf-scan')
     else html.setAttribute('data-sf-scan', 'off')
+    /* The composer hint is owned by its own switch, so it is re-applied only
+       when that switch moves — not on every slider tick. */
+    var hintNow = setting('composerHint') === 'default' ? 'default' : 'sf'
+    if (hintNow !== lastComposerHint) {
+      lastComposerHint = hintNow
+      composerSkin()
+    }
     syncBrandCopy()
     forceDarkAppearance()
   }
@@ -716,8 +725,10 @@
     for (var k in DEFAULTS) {
       next[k] = (p.settings && p.settings[k] !== undefined) ? p.settings[k] : DEFAULTS[k]
     }
-    /* Presets do not own the splash volume or the background clip. */
+    /* Presets do not own the composer hint: the default-copy switch is a
+       content preference, so it survives a style switch. */
     next.wallSource = setting('wallSource')
+    next.composerHint = setting('composerHint')
     saveSettings(next)
   }
 
@@ -798,6 +809,9 @@
     panel.appendChild(section('屏幕'))
     panel.appendChild(row('crt', '屏幕细纹', '静态扫描线，不占每帧预算', switchControl('crt')))
     panel.appendChild(row('scan', '扫描线强度', '屏幕细纹的明暗，0=无', rangeControl('scan', '')))
+
+    panel.appendChild(section('输入框'))
+    panel.appendChild(row('composerHint', '空状态提示', '拨左=随机铁血台词，拨右=宿主默认文案', pairSwitch('composerHint', 'sf', 'default', '台词', '默认')))
 
     panel.appendChild(section('流光'))
     panel.appendChild(row('flowSpeed', '流动速度', '宽度手柄光带扫过一次的时长，2–12 秒', rangeControl('flowSpeed', '', 12, 2)))
@@ -1105,6 +1119,40 @@
   // attribute; only the stock hint strings are replaced, so plan/steer
   // notices keep their own copy. A fresh quote is drawn on every pass, so
   // clearing the input re-rolls it.
+  //
+  // The switch 台词 / 默认 owns this: every node we retitle keeps the host's
+  // original copy in a data attribute, so picking 默认 puts the stock text back
+  // in place — no reload, no DOM surgery on a node we did not touch.
+  var SF_ORIG_TEXT = 'data-sf-orig-text'
+  var SF_ORIG_PH = 'data-sf-orig-ph'
+  var SF_ORIG_ARIA = 'data-sf-orig-aria'
+  var STOCK_HINT = /^(描述你想要构建的内容|发消息或创建任务)/
+
+  function composerHintIsDefault() {
+    return setting('composerHint') === 'default'
+  }
+
+  function restoreComposerHint() {
+    var nodes = doc.querySelectorAll('[data-composer-placeholder]')
+    for (var i = 0; i < nodes.length; i += 1) {
+      var original = nodes[i].getAttribute(SF_ORIG_TEXT)
+      if (original === null) continue
+      nodes[i].textContent = original
+      nodes[i].removeAttribute(SF_ORIG_TEXT)
+    }
+    var editables = doc.querySelectorAll('[data-placeholder]')
+    for (var j = 0; j < editables.length; j += 1) {
+      var ph = editables[j].getAttribute(SF_ORIG_PH)
+      if (ph === null) continue
+      editables[j].setAttribute('data-placeholder', ph)
+      var aria = editables[j].getAttribute(SF_ORIG_ARIA)
+      if (aria === null || aria === '') editables[j].removeAttribute('aria-label')
+      else editables[j].setAttribute('aria-label', aria)
+      editables[j].removeAttribute(SF_ORIG_PH)
+      editables[j].removeAttribute(SF_ORIG_ARIA)
+    }
+  }
+
   var COMPOSER_LINES = [
     '抱歉，命令无法取消。因为命令的发布人，拥有着管理地球计算机的最高权限。',
     '这并非伊莱莎要考虑的事情，伊莱莎关心的，只有命令',
@@ -1130,21 +1178,28 @@
   ]
   function composerSkin() {
     try {
+      if (composerHintIsDefault()) { restoreComposerHint(); return }
       var quote = COMPOSER_LINES[Math.floor(Math.random() * COMPOSER_LINES.length)]
       var nodes = doc.querySelectorAll('[data-composer-placeholder]')
       for (var i = 0; i < nodes.length; i += 1) {
         var v = (nodes[i].textContent || '').trim()
-        if (/^描述你想要构建的内容/.test(v) || /^发消息或创建任务/.test(v)) {
-          nodes[i].textContent = quote
+        if (!STOCK_HINT.test(v)) continue
+        if (nodes[i].getAttribute(SF_ORIG_TEXT) === null) {
+          nodes[i].setAttribute(SF_ORIG_TEXT, nodes[i].textContent || '')
         }
+        nodes[i].textContent = quote
       }
       var editables = doc.querySelectorAll('[data-placeholder]')
       for (var j = 0; j < editables.length; j += 1) {
         var att = (editables[j].getAttribute('data-placeholder') || '').trim()
-        if (/^描述你想要构建的内容/.test(att) || /^发消息或创建任务/.test(att)) {
-          editables[j].setAttribute('data-placeholder', quote)
-          editables[j].setAttribute('aria-label', quote)
+        if (!STOCK_HINT.test(att)) continue
+        if (editables[j].getAttribute(SF_ORIG_PH) === null) {
+          editables[j].setAttribute(SF_ORIG_PH, att)
+          var ariaNow = editables[j].getAttribute('aria-label')
+          editables[j].setAttribute(SF_ORIG_ARIA, ariaNow === null ? '' : ariaNow)
         }
+        editables[j].setAttribute('data-placeholder', quote)
+        editables[j].setAttribute('aria-label', quote)
       }
     } catch (e) { /* cosmetic */ }
   }
